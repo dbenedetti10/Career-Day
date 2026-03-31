@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Career Day Schedule Finder</title>
+  <style>
+    :root{
+      --bg:#0b1020; --panel:#121933; --panel2:#182145; --text:#eef2ff; --muted:#b8c1e0;
+      --accent:#7cc7ff; --accent2:#9bffcf; --border:#2a366b; --pill:#22305f; --danger:#ffb3b3;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:linear-gradient(180deg,#0a0f1f,#111a36);color:var(--text)}
+    .wrap{max-width:1200px;margin:0 auto;padding:24px}
+    .hero{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+    h1{margin:0 0 8px;font-size:clamp(1.8rem,3vw,2.6rem)}
+    .sub{color:var(--muted);max-width:70ch;line-height:1.45}
+    .card{background:rgba(18,25,51,.92);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .grid{display:grid;grid-template-columns:380px 1fr;gap:18px}
+    @media (max-width: 980px){.grid{grid-template-columns:1fr}}
+    .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+    .tab{border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:10px 14px;border-radius:999px;cursor:pointer;font-weight:700}
+    .tab.active{background:linear-gradient(135deg,#244287,#1e6cb5);border-color:#4e83cf}
+    .search-box label{display:block;font-size:.9rem;color:var(--muted);margin-bottom:6px}
+    input, select{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--border);background:#0f1730;color:var(--text);font-size:1rem}
+    .hint{margin-top:10px;color:var(--muted);font-size:.92rem;line-height:1.4}
+    .results-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+    .list{display:grid;gap:12px}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:var(--pill);border:1px solid var(--border);color:var(--accent);font-size:.86rem;margin:0 8px 8px 0}
+    .schedule-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+    .period{background:#0f1730;border:1px solid var(--border);border-radius:14px;padding:14px}
+    .period h3{margin:0 0 8px;font-size:1rem}
+    .period .time{color:var(--accent2);font-size:.92rem;margin-bottom:10px}
+    .period .muted{color:var(--muted)}
+    .small{font-size:.92rem}
+    .empty{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:16px}
+    .match-list{display:grid;gap:8px}
+    .match-btn{width:100%;text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:#0f1730;color:var(--text);cursor:pointer}
+    .match-btn:hover{border-color:#5d88d7;background:#13204a}
+    .note{background:#20162f;border:1px solid #50386b;color:#e8d7ff;padding:12px 14px;border-radius:12px;margin-top:12px}
+    .footer{margin-top:16px;color:var(--muted);font-size:.88rem}
+    .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div>
+        <h1>Career Day Schedule Finder</h1>
+        <div class="sub">Search by <strong>teacher</strong> or <strong>class</strong> and get the schedule in a way that does not suck.</div>
+      </div>
+      <div class="card small" style="max-width:360px">
+        <div><strong>Date:</strong> <span id="dateLabel"></span></div>
+        <div style="margin-top:8px"><strong>Lunch:</strong> <span id="lunchLabel"></span></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" data-mode="teacher">Teacher lookup</button>
+          <button class="tab" data-mode="class">Class lookup</button>
+        </div>
+
+        <div class="search-box">
+          <label id="searchLabel" for="searchInput">Search teacher name</label>
+          <input id="searchInput" type="text" placeholder="Type a teacher name..." autocomplete="off" />
+        </div>
+
+        <div class="hint" id="hintBox"></div>
+        <div class="match-list" id="matchList" style="margin-top:14px"></div>
+      </div>
+
+      <div class="card">
+        <div class="results-header">
+          <div>
+            <div class="small muted">Selected result</div>
+            <h2 id="resultTitle" style="margin:4px 0 0">Nothing selected yet</h2>
+          </div>
+          <div id="tagBox"></div>
+        </div>
+        <div id="resultBody" class="empty">Start typing on the left, then click a result.</div>
+        <div class="footer">Blank period for a teacher = prep.</div>
+      </div>
+    </div>
+  </div>
+
+<script src="data.js"></script>
+<script>
+const data = window.CAREER_DAY_DATA;
+const tabs = [...document.querySelectorAll('.tab')];
+const searchInput = document.getElementById('searchInput');
+const matchList = document.getElementById('matchList');
+const resultTitle = document.getElementById('resultTitle');
+const resultBody = document.getElementById('resultBody');
+const tagBox = document.getElementById('tagBox');
+const searchLabel = document.getElementById('searchLabel');
+const hintBox = document.getElementById('hintBox');
+document.getElementById('dateLabel').textContent = data.meta.date;
+document.getElementById('lunchLabel').textContent = data.meta.lunchText;
+
+let mode = 'teacher';
+
+const teacherNames = Object.keys(data.teachers);
+const classIds = Object.keys(data.classes);
+
+function escapeHtml(str=''){
+  return str.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function norm(s){ return (s || '').toLowerCase().replace(/\s+/g,' ').trim(); }
+function scoreMatch(query, value){
+  const q = norm(query), v = norm(value);
+  if (!q) return 0;
+  if (v === q) return 100;
+  if (v.startsWith(q)) return 80;
+  if (v.includes(q)) return 60;
+  return 0;
+}
+function findMatches(query){
+  const source = mode === 'teacher' ? teacherNames : classIds;
+  const ranked = source.map(name => ({name, score: scoreMatch(query, name)}))
+    .filter(x => !query || x.score > 0)
+    .sort((a,b) => b.score - a.score || a.name.localeCompare(b.name));
+  return ranked.slice(0, 20).map(x => x.name);
+}
+function renderMatches(items){
+  if (!items.length){
+    matchList.innerHTML = '<div class="empty">No matches yet.</div>';
+    return;
+  }
+  matchList.innerHTML = items.map(item => `<button class="match-btn" data-name="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join('');
+  [...matchList.querySelectorAll('.match-btn')].forEach(btn => {
+    btn.addEventListener('click', () => renderResult(btn.dataset.name));
+  });
+}
+function periodCard(title, bodyHtml){
+  return `<div class="period"><h3>${title}</h3>${bodyHtml}</div>`;
+}
+function renderTeacher(name){
+  const teacher = data.teachers[name];
+  if (!teacher){ return; }
+  resultTitle.textContent = name;
+  tagBox.innerHTML = `
+    ${teacher.allRooms.map(r => `<span class="pill">Room ${escapeHtml(r)}</span>`).join('')}
+    ${teacher.allPresenters.map(p => `<span class="pill">${escapeHtml(p)}</span>`).join('')}
+  `;
+  const periods = ['P3','P4','P5','P6'];
+  const cards = periods.map(period => {
+    const entry = teacher.periods[period];
+    const meta = data.meta.periodMeta[period];
+    if (!entry){
+      return periodCard(period, `<div class="time">${escapeHtml(meta.text)}</div><div class="muted">Prep</div>`);
+    }
+    const sessionHtml = (entry.sessionAssignments || []).map(sa => `
+      <div class="small" style="margin:0 0 8px">
+        ${sa.session ? `<strong>${escapeHtml(sa.session)}</strong>${sa.time ? ` <span class="muted">(${escapeHtml(sa.time)})</span>` : ''}<br>` : ''}
+        <span>${escapeHtml(sa.teacher)}</span>
+      </div>
+    `).join('');
+    return periodCard(period, `
+      <div class="time">${escapeHtml(meta.text)}</div>
+      <div class="small"><strong>Room:</strong> ${escapeHtml(entry.room)}</div>
+      <div class="small"><strong>Presenter:</strong> ${escapeHtml(entry.presenter)}</div>
+      <div class="small" style="margin-bottom:8px"><strong>Occupation:</strong> ${escapeHtml(entry.occupation)}</div>
+      ${sessionHtml || `<div class="small"><strong>Listed assignment:</strong> ${escapeHtml(entry.rawAssignment || '—')}</div>`}
+    `);
+  });
+  resultBody.innerHTML = `<div class="schedule-grid">${cards.join('')}</div>`;
+}
+function renderClass(id){
+  const cls = data.classes[id];
+  if (!cls){ return; }
+  resultTitle.textContent = `Class ${id}`;
+  tagBox.innerHTML = `<span class="pill">Class lookup</span>`;
+  const sessionCards = ['P3','P4','P5','P6'].map(period => {
+    const meta = data.meta.periodMeta[period];
+    const entries = (cls.periods[period]?.entries || []);
+    const entryHtml = entries.length
+      ? entries.map(e => `<div class="small" style="margin-bottom:8px"><strong>${escapeHtml(e.session || period)}</strong><br>Room ${escapeHtml(e.room || 'TBD')}</div>`).join('')
+      : `<div class="muted">No session listed</div>`;
+    return periodCard(period, `<div class="time">${escapeHtml(meta.text)}</div>${entryHtml}`);
+  });
+  const roomChangeHtml = cls.roomChanges?.length
+    ? `<div class="note"><strong>Room changes:</strong><br>${cls.roomChanges.map(rc => `${escapeHtml(rc.period)} — ${escapeHtml(rc.note)}`).join('<br>')}</div>`
+    : '';
+  const noteHtml = cls.notes ? `<div class="note"><strong>Extra note:</strong><br>${escapeHtml(cls.notes)}</div>` : '';
+  resultBody.innerHTML = `<div class="schedule-grid">${sessionCards.join('')}</div>${roomChangeHtml}${noteHtml}`;
+}
+function renderResult(name){
+  if (mode === 'teacher') renderTeacher(name);
+  else renderClass(name);
+}
+function updateHints(){
+  if (mode === 'teacher'){
+    searchLabel.textContent = 'Search teacher name';
+    searchInput.placeholder = 'Type a teacher name...';
+    hintBox.innerHTML = 'Examples: <span class="mono">Benedetti</span>, <span class="mono">Papali</span>, <span class="mono">Jacknis</span>';
+  } else {
+    searchLabel.textContent = 'Search class number';
+    searchInput.placeholder = 'Type a class number...';
+    hintBox.innerHTML = 'Examples: <span class="mono">801</span>, <span class="mono">808</span>, <span class="mono">613</span>';
+  }
+}
+function updateSearch(){
+  const query = searchInput.value.trim();
+  const matches = findMatches(query);
+  renderMatches(matches);
+  if (matches.length === 1 && query){
+    renderResult(matches[0]);
+  } else if (!query){
+    resultTitle.textContent = 'Nothing selected yet';
+    tagBox.innerHTML = '';
+    resultBody.className = 'empty';
+    resultBody.innerHTML = 'Start typing on the left, then click a result.';
+  } else {
+    resultTitle.textContent = query ? 'Choose a result' : 'Nothing selected yet';
+    tagBox.innerHTML = '';
+    resultBody.className = 'empty';
+    resultBody.innerHTML = 'Pick one of the matches on the left.';
+  }
+}
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    mode = tab.dataset.mode;
+    searchInput.value = '';
+    updateHints();
+    updateSearch();
+  });
+});
+searchInput.addEventListener('input', updateSearch);
+updateHints();
+updateSearch();
+</script>
+</body>
+</html>
